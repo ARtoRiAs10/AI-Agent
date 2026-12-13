@@ -1,0 +1,43 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: pytest --cov=ai_agents --cov-report=term-missing
+        env:
+          AGENT_MOCK: "1"
+      # Offline smoke: all three CLIs end-to-end with no API key
+      - run: |
+          (cd code_review_agent/01_code_review_agent && python agent.py sample_pr.diff)
+          (cd support_ticket_agent/02_support_ticket_agent && python agent.py)
+          (cd research_agent/03_research_agent && python agent.py "Should we enter the SEA food delivery market?")
+        env:
+          AGENT_MOCK: "1"
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Blocking: fails the build on any known-vulnerable pinned dependency.
+      # Regenerate locks with: pip-compile --extra=service --extra=observability \
+      #   --extra=dashboard --extra=dev -o requirements.lock pyproject.toml
+      - run: pip install pip-audit && pip-audit -r requirements.lock

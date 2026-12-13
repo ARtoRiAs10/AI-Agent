@@ -1,0 +1,12 @@
+{
+  "description": "Golden expectations exercised by tests/test_agents.py (Module D evals). Mock-mode/deterministic only; live-model quality must be re-evaluated per model slug.",
+  "code_review_triage": [
+    {"path": "app/auth/login.py", "deep": true, "why": "sensitive keywords (auth/password/token)"},
+    {"path": "app/api/orders.py", "deep": true, "why": "sensitive keywords (sql/query)"},
+    {"path": "app/utils/strings.py", "deep": false, "why": "2-line style-only change"}
+  ],
+  "support_tickets_expected_live": [
+    {"ticket_id": "T-1001", "expected_action_when_live": "resolve"},
+    {"ticket_id": "T-1002", "expected_action_when_live": "escalate", "why": "repeat claims policy (3 prior in 90d)"}
+  ]
+}

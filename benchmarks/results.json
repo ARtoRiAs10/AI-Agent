@@ -1,0 +1,71 @@
+{
+  "environment": {
+    "python": "3.14.2",
+    "platform": "linux",
+    "note": "fake transport; AGENT_MOCK=1 e2e; median of 7 (5 e2e)"
+  },
+  "diff_parse_1000_files_ms": {
+    "before": 27.44,
+    "after": 19.12,
+    "improvement_pct": 30.3
+  },
+  "triage_sensitive_heavy_1000_files_ms": {
+    "before": 2.03,
+    "after": 1.77,
+    "improvement_pct": 12.8
+  },
+  "triage_benign_1000_files_ms": {
+    "before": 159.83,
+    "after": 4.16,
+    "improvement_pct": 97.4
+  },
+  "transient_503_success_rate_pct": {
+    "before": 0.0,
+    "after": 100.0
+  },
+  "model_404_success_rate_pct_with_configured_fallback": {
+    "before": 0.0,
+    "after": 100.0
+  },
+  "mock_mode_terminal_tool_calls": {
+    "before": [
+      "issue_resolution"
+    ],
+    "after": [],
+    "before_tools_called": [
+      "search_kb",
+      "get_order_status",
+      "get_customer_account",
+      "issue_resolution"
+    ],
+    "after_tools_called": [
+      "search_kb",
+      "get_order_status",
+      "get_customer_account"
+    ]
+  },
+  "e2e_mock_all_3_agents_ms_median": 0.48,
+  "llm_client_lines_total": {
+    "before": 501,
+    "after": 357,
+    "note": "canonical=300 lines + 3 shims of 19 lines; duplicated copies: 3 -> 1 (shims only re-export)"
+  },
+  "core_cli_dependencies": {
+    "before": 4,
+    "after": 1,
+    "before_list": [
+      "requests",
+      "streamlit",
+      "plotly",
+      "pandas"
+    ],
+    "after_list": [
+      "requests"
+    ],
+    "improvement_pct": 75.0
+  },
+  "historical_live_baseline": {
+    "before": "0/3 live agents completed (default model HTTP 404 crash)",
+    "after": "actionable error + optional OPENROUTER_FALLBACK_MODEL; mock e2e 3/3"
+  }
+}
