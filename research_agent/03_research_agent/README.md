@@ -18,7 +18,7 @@ Takes an open-ended business question and runs the full loop:
 
 ## Setup & run
 ```bash
-pip install -r requirements.txt
+pip install -e "../../[dev]"   # from the repo root; or `pip install -r requirements.txt` for core CLI deps only
 export OPENROUTER_API_KEY=sk-or-v1-...   # optional — omit for offline mock mode; get a free key at https://openrouter.ai/keys
 python agent.py "Should we enter the Southeast Asian food delivery market?"
 ```
@@ -32,6 +32,11 @@ re-run the agent for you.
 
 ```bash
 python agent.py "Should we enter the Southeast Asian food delivery market?"   # generates research_result.json
+pip install -e "../../[dashboard]"  # once, for dashboards
 streamlit run dashboard.py
 ```
 Then open the URL streamlit prints (usually http://localhost:8501).
+
+
+---
+See the repo-root [`README.md`](../../README.md) for configuration, testing, and benchmark results (`../../BENCHMARKS.md`).

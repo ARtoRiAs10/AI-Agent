@@ -7,21 +7,36 @@ Mock backend for the support agent's tools. Replace with real integrations:
 
 _KB = {
     "shipping delay": "Policy: Orders show 'processing' for up to 3 business days before shipping. "
-                       "If processing >5 business days, offer a $10 credit and expedited shipping.",
+    "If processing >5 business days, offer a $10 credit and expedited shipping.",
     "refund": "Policy: Standard refunds for damaged/defective items are approved automatically for "
-              "first-time claims. Repeat claims (2+ in 90 days) must be escalated to a human agent "
-              "for fraud/quality review.",
+    "first-time claims. Repeat claims (2+ in 90 days) must be escalated to a human agent "
+    "for fraud/quality review.",
     "return window": "Policy: Items can be returned within 30 days of delivery for a full refund.",
 }
 
 _ORDERS = {
-    "O-9001": {"status": "processing", "days_in_status": 10, "carrier": "UPS", "expected_ship_by": "was 3 days ago"},
-    "O-9002": {"status": "delivered", "days_in_status": 2, "carrier": "FedEx", "note": "customer reports item arrived damaged"},
+    "O-9001": {
+        "status": "processing",
+        "days_in_status": 10,
+        "carrier": "UPS",
+        "expected_ship_by": "was 3 days ago",
+    },
+    "O-9002": {
+        "status": "delivered",
+        "days_in_status": 2,
+        "carrier": "FedEx",
+        "note": "customer reports item arrived damaged",
+    },
 }
 
 _ACCOUNTS = {
     "C-500": {"tier": "standard", "prior_tickets_90d": 0, "refunds_90d": 0},
-    "C-777": {"tier": "standard", "prior_tickets_90d": 3, "refunds_90d": 2, "note": "repeat damaged-item complaints"},
+    "C-777": {
+        "tier": "standard",
+        "prior_tickets_90d": 3,
+        "refunds_90d": 2,
+        "note": "repeat damaged-item complaints",
+    },
 }
 
 
@@ -49,4 +64,5 @@ def get_customer_account(customer_id: str) -> str:
 
 def json_str(d):
     import json
+
     return json.dumps(d)

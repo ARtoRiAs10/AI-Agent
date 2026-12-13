@@ -7,30 +7,45 @@ Run:
 """
 
 import json
-import os
 import subprocess
-import streamlit as st
+import sys
+from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
+import streamlit as st
 
 st.set_page_config(page_title="Support Ticket Agent", layout="wide")
 st.title("🎫 Support Ticket Resolution Dashboard")
 
-RESULT_PATH = "tickets_result.json"
+_HERE = Path(__file__).resolve().parent
+RESULT_PATH = str(_HERE / "tickets_result.json")
 
 with st.sidebar:
     st.header("Run")
     if st.button("Run agent on sample tickets"):
         with st.spinner("Resolving tickets..."):
-            proc = subprocess.run(["python3", "agent.py"], capture_output=True, text=True)
-        if proc.returncode != 0:
+            try:
+                proc = subprocess.run(
+                    [sys.executable, str(_HERE / "agent.py")],
+                    capture_output=True,
+                    text=True,
+                    timeout=600,
+                    cwd=_HERE,
+                )
+            except subprocess.TimeoutExpired:
+                st.error("Agent timed out after 600s.")
+                proc = None
+        if proc is not None and proc.returncode != 0:
             st.error(proc.stderr[-2000:])
-        else:
+        elif proc is not None:
             st.success("Done.")
 
-if not os.path.exists(RESULT_PATH):
-    st.info("No tickets_result.json yet — click **Run agent on sample tickets**, "
-            "or run `python agent.py` from the command line first.")
+if not Path(RESULT_PATH).exists():
+    st.info(
+        "No tickets_result.json yet — click **Run agent on sample tickets**, "
+        "or run `python agent.py` from the command line first."
+    )
     st.stop()
 
 with open(RESULT_PATH) as f:
@@ -46,14 +61,22 @@ c1, c2 = st.columns([1, 2])
 with c1:
     action_counts = pd.Series(actions).value_counts().reset_index()
     action_counts.columns = ["action", "count"]
-    fig = px.pie(action_counts, names="action", values="count",
-                 color="action", color_discrete_map={"resolve": "#2ca02c", "escalate": "#d62728"},
-                 title="Resolve vs Escalate")
+    fig = px.pie(
+        action_counts,
+        names="action",
+        values="count",
+        color="action",
+        color_discrete_map={"resolve": "#2ca02c", "escalate": "#d62728"},
+        title="Resolve vs Escalate",
+    )
     st.plotly_chart(fig, use_container_width=True)
 
 with c2:
-    priorities = [r["resolution"].get("escalation_summary", {}).get("priority", "n/a")
-                  for r in results if r["resolution"].get("action") == "escalate"]
+    priorities = [
+        r["resolution"].get("escalation_summary", {}).get("priority", "n/a")
+        for r in results
+        if r["resolution"].get("action") == "escalate"
+    ]
     if priorities:
         pr_counts = pd.Series(priorities).value_counts().reset_index()
         pr_counts.columns = ["priority", "count"]

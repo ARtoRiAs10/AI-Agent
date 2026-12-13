@@ -11,24 +11,41 @@ Run:
     python agent.py "Should we enter the Southeast Asian food delivery market?"
 """
 
-import sys
+import argparse
 import json
+import logging
 import re
+import sys
 from dataclasses import dataclass, field
-from llm_client import LLMClient
+from pathlib import Path
+
 import mock_web
+from llm_client import LLMClient
+
+from ai_agents.observability import configure_logging
+
+logger = logging.getLogger(__name__)
 
 
 TOOLS = [
     {
         "name": "search_web",
         "description": "Search the web for a query, returns a list of {title, url, snippet}.",
-        "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+        "input_schema": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
     },
     {
         "name": "fetch",
-        "description": "Fetch and return the readable text content of a URL (e.g. one returned by search_web).",
-        "input_schema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+        "description": "Fetch and return the readable text content of a URL (e.g. one returned by "
+        "search_web).",
+        "input_schema": {
+            "type": "object",
+            "properties": {"url": {"type": "string"}},
+            "required": ["url"],
+        },
     },
 ]
 
@@ -36,26 +53,33 @@ TOOLS = [
 @dataclass
 class SubQuestion:
     text: str
-    status: str = "missing"          # missing | answered
+    status: str = "missing"  # missing | answered
     answer: str = ""
-    sources: list = field(default_factory=list)   # list of {title, url}
+    sources: list = field(default_factory=list)  # list of {title, url}
 
 
 def llm_json(llm: LLMClient, system: str, user: str):
+    """Extract the first JSON value from an LLM reply.
+
+    Uses ``raw_decode`` from the first bracket instead of a greedy regex, so
+    prose after the JSON (or a second bracketed value) cannot corrupt it."""
     text = llm.complete(system, user)
-    m = re.search(r"\[.*\]|\{.*\}", text, re.DOTALL)
-    if not m:
+    starts = [i for i in (text.find("["), text.find("{")) if i != -1]
+    if not starts:
         return None
     try:
-        return json.loads(m.group(0))
-    except Exception:
+        value, _ = json.JSONDecoder().raw_decode(text[min(starts) :])
+    except json.JSONDecodeError:
         return None
+    return value
 
 
 def make_plan(llm: LLMClient, question: str) -> list:
-    system = ("You are a research planner. Break the business question into 4-7 concrete, "
-              "independently-answerable sub-questions that together would let someone give "
-              "a well-supported recommendation. Respond with ONLY a JSON array of strings.")
+    system = (
+        "You are a research planner. Break the business question into 4-7 concrete, "
+        "independently-answerable sub-questions that together would let someone give "
+        "a well-supported recommendation. Respond with ONLY a JSON array of strings."
+    )
     result = llm_json(llm, system, question)
     if not result:
         result = [
@@ -70,21 +94,21 @@ def make_plan(llm: LLMClient, question: str) -> list:
 def answer_subquestion(llm: LLMClient, sq: SubQuestion):
     """Use the search_web + fetch tools to research a single sub-question,
     then extract a concrete answer with citations."""
-    system = ("You are a research analyst answering ONE specific sub-question. Use search_web "
-              "to find candidate sources, then fetch the most promising 1-3 URLs to read them. "
-              "Then answer the sub-question in 3-6 sentences based ONLY on what you found. "
-              "End your answer with a line 'SOURCES:' followed by a JSON array of "
-              "{\"title\":..., \"url\":...} for every source you actually used. If you cannot find "
-              "a good answer, say so explicitly instead of guessing.")
-
-    collected_sources = []
+    system = (
+        "You are a research analyst answering ONE specific sub-question. Use search_web "
+        "to find candidate sources, then fetch the most promising 1-3 URLs to read them. "
+        "Then answer the sub-question in 3-6 sentences based ONLY on what you found. "
+        "End your answer with a line 'SOURCES:' followed by a JSON array of "
+        '{"title":..., "url":...} for every source you actually used. If you cannot find '
+        "a good answer, say so explicitly instead of guessing."
+    )
 
     def executor(name, tool_input):
         if name == "search_web":
-            results = mock_web.search_web(tool_input.get("query", sq.text))
+            results = mock_web.search_web(tool_input.get("query") or sq.text)
             return json.dumps(results)
         if name == "fetch":
-            url = tool_input.get("url", "")
+            url = tool_input.get("url") or ""
             content = mock_web.fetch(url)
             return content
         return f"unknown tool {name}"
@@ -109,11 +133,19 @@ def answer_subquestion(llm: LLMClient, sq: SubQuestion):
                 except Exception:
                     pass
 
+    # de-duplicate sources (same URL can arrive via SOURCES: and transcript)
+    seen: set[str] = set()
+    unique_sources = []
+    for s in sources:
+        url = s.get("url") if isinstance(s, dict) else None
+        if url and url not in seen:
+            seen.add(url)
+            unique_sources.append(s)
     answer_text = final_text.split("SOURCES:")[0].strip()
     is_answered = bool(answer_text) and "cannot find" not in answer_text.lower()
 
     sq.answer = answer_text
-    sq.sources = sources[:3]
+    sq.sources = unique_sources[:3]
     sq.status = "answered" if is_answered else "missing"
     return sq
 
@@ -122,10 +154,12 @@ def revise_plan(llm: LLMClient, question: str, sub_questions: list) -> list:
     missing = [sq.text for sq in sub_questions if sq.status == "missing"]
     if not missing:
         return sub_questions
-    system = ("Some sub-questions in this research plan could not be answered well. "
-              "Propose replacement sub-questions (same count) that approach the same "
-              "information need from a different, more answerable angle. "
-              "Respond with ONLY a JSON array of strings, same length as the input list.")
+    system = (
+        "Some sub-questions in this research plan could not be answered well. "
+        "Propose replacement sub-questions (same count) that approach the same "
+        "information need from a different, more answerable angle. "
+        "Respond with ONLY a JSON array of strings, same length as the input list."
+    )
     user = f"Original question: {question}\nUnanswered sub-questions: {json.dumps(missing)}"
     replacements = llm_json(llm, system, user) or missing
     replacement_iter = iter(replacements)
@@ -140,65 +174,100 @@ def revise_plan(llm: LLMClient, question: str, sub_questions: list) -> list:
 
 def compile_report(llm: LLMClient, question: str, sub_questions: list) -> str:
     findings = "\n\n".join(
-        f"### {sq.text}\nStatus: {sq.status}\nAnswer: {sq.answer}\nSources: {json.dumps(sq.sources)}"
+        f"### {sq.text}\nStatus: {sq.status}\nAnswer: {sq.answer}\n"
+        f"Sources: {json.dumps(sq.sources)}"
         for sq in sub_questions
     )
-    system = ("You are a research analyst writing a final report. Given the business question and "
-              "the researched findings for each sub-question below, write a structured markdown "
-              "report with: a one-paragraph executive summary, a section per sub-question "
-              "(with citations as [Source Title](url) inline), and a final 'Recommendation' section. "
-              "Only use the findings given — do not invent facts or sources.")
+    system = (
+        "You are a research analyst writing a final report. Given the business question and "
+        "the researched findings for each sub-question below, write a structured markdown "
+        "report with: a one-paragraph executive summary, a section per sub-question "
+        "(with citations as [Source Title](url) inline), and a final 'Recommendation' section. "
+        "Only use the findings given — do not invent facts or sources."
+    )
     user = f"Business question: {question}\n\nFindings:\n{findings}"
     return llm.complete(system, user, max_tokens=3000)
 
 
-def run_research(question: str, max_replan_cycles: int = 2):
-    llm = LLMClient()
-    print(f"[plan] Generating research plan for: {question}")
+def run_research(question: str, max_replan_cycles: int = 2, llm: LLMClient | None = None):
+    llm = llm or LLMClient()
+    if max_replan_cycles < 0:
+        raise ValueError("max_replan_cycles must be >= 0")
+    logger.info("[plan] Generating research plan for: %s", question)
     sub_questions = make_plan(llm, question)
     for sq in sub_questions:
-        print(f"  - {sq.text}")
+        logger.info("  - %s", sq.text)
 
     for cycle in range(max_replan_cycles + 1):
-        print(f"\n[execute] Research cycle {cycle + 1}")
+        logger.info("[execute] Research cycle %d", cycle + 1)
         for sq in sub_questions:
             if sq.status == "answered":
                 continue
-            print(f"  researching: {sq.text}")
+            logger.info("  researching: %s", sq.text)
             answer_subquestion(llm, sq)
-            print(f"    -> {sq.status}")
+            logger.info("    -> %s", sq.status)
 
         missing = [sq for sq in sub_questions if sq.status == "missing"]
-        print(f"[reflect] {len(sub_questions) - len(missing)}/{len(sub_questions)} answered, {len(missing)} missing")
+        logger.info(
+            "[reflect] %d/%d answered, %d missing",
+            len(sub_questions) - len(missing),
+            len(sub_questions),
+            len(missing),
+        )
         if not missing or cycle == max_replan_cycles:
             break
-        print("[reflect] gaps remain -> revising plan for missing sub-questions")
+        logger.info("[reflect] gaps remain -> revising plan for missing sub-questions")
         sub_questions = revise_plan(llm, question, sub_questions)
 
-    print("\n[compile] Writing final report...")
+    logger.info("[compile] Writing final report...")
     report = compile_report(llm, question, sub_questions)
     return report, sub_questions
 
 
-if __name__ == "__main__":
-    question = sys.argv[1] if len(sys.argv) > 1 else \
-        "Should we enter the Southeast Asian food delivery market?"
-    report, sqs = run_research(question)
-
-    print("\n" + "=" * 70)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Plan -> execute -> reflect research agent")
+    parser.add_argument("question", nargs="*", help="business question (words are joined)")
+    parser.add_argument("--report", default="report.md", help="markdown report output path")
+    parser.add_argument(
+        "--result",
+        default="research_result.json",
+        help="JSON result output path (used by dashboard.py)",
+    )
+    parser.add_argument("--max-replan-cycles", type=int, default=2)
+    args = parser.parse_args(argv)
+    configure_logging()
+    question = (
+        " ".join(args.question) or "Should we enter the Southeast Asian food delivery market?"
+    )
+    try:
+        report, sqs = run_research(question, max_replan_cycles=args.max_replan_cycles)
+    except Exception as exc:  # provider failure: clean exit, no traceback
+        print(f"error: research failed: {exc}", file=sys.stderr)
+        return 2
     print(report)
+    Path(args.report).write_text(report, encoding="utf-8")
+    Path(args.result).write_text(
+        json.dumps(
+            {
+                "question": question,
+                "report": report,
+                "sub_questions": [
+                    {
+                        "text": sq.text,
+                        "status": sq.status,
+                        "answer": sq.answer,
+                        "sources": sq.sources,
+                    }
+                    for sq in sqs
+                ],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"\n[saved] {args.report}, {args.result} (used by dashboard.py)", file=sys.stderr)
+    return 0
 
-    with open("report.md", "w") as f:
-        f.write(report)
 
-    with open("research_result.json", "w") as f:
-        json.dump({
-            "question": question,
-            "report": report,
-            "sub_questions": [
-                {"text": sq.text, "status": sq.status, "answer": sq.answer, "sources": sq.sources}
-                for sq in sqs
-            ],
-        }, f, indent=2)
-
-    print("\n[saved] report.md, research_result.json (used by dashboard.py)")
+if __name__ == "__main__":
+    raise SystemExit(main())
