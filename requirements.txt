@@ -1,2 +1,2 @@
 # Core runtime for the three CLIs (mirrors pyproject [project].dependencies)
-requests>=2.32,<3
+requests>=2.34.2,<3
