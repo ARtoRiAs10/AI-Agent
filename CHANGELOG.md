@@ -3,6 +3,19 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/);
 versioning is SemVer for the `ai_agents` package.
 
+## [1.2.0] — Real backends (GitHub + web search)
+### Added
+- GitHub REST backend for code-review tools (content/blame-via-commits/search)
+  when `GITHUB_REPO` is set; verified live against a public repository.
+- Web search providers (Brave, Tavily, DuckDuckGo) + SSRF-guarded fetch for
+  the research agent (`RESEARCH_SEARCH_PROVIDER`); keyless-provider
+  misconfiguration falls back to mock with a warning, flagged in responses.
+- Backend selection threaded through CLIs and the HTTP service
+  (`meta.backend` now reports e.g. `github:owner/repo` / `brave`).
+
+### Changed
+- DuckDuckGo bot-challenge responses (HTTP 202) are handled explicitly.
+
 ## [1.1.0] — Public production service
 ### Added
 - FastAPI service (`ai_agents.service`): fail-closed API-key auth, per-IP rate

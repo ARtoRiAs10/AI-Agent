@@ -78,3 +78,10 @@ Remaining operator responsibilities (cannot be closed in code): provision
 real support/research backends + secrets via the deployment environment,
 terminate TLS at a reverse proxy, use a shared (Redis/gateway) rate limiter
 when horizontal scaling, and rotate any key ever committed to history.
+
+## Addendum — real backends (v1.2.0)
+GitHub content/blame/search verified live against a public repo.
+Web search: Brave/Tavily implemented (operator key required, untested
+live for lack of a key); DuckDuckGo implemented but verified to return a
+202 bot-challenge from this environment — documented, not relied upon.
+Safe-fetch SSRF guards unit-tested (private IPs, credentials, schemes).

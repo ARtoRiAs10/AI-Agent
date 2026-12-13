@@ -85,6 +85,11 @@ Copy [`.env.example`](.env.example) for the full list.
 | `AGENT_TIMEOUT_S` | 60 (1–600) | Per-request timeout |
 | `AGENT_MAX_RETRIES` | 3 (0–10) | Retries on 429/5xx/network errors, backoff+jitter |
 | `AGENT_MAX_TURNS` | 8 (1–50) | Max tool-loop turns per call (agent loop limit) |
+| `GITHUB_REPO` | — (mock repo) | `owner/repo` → real GitHub content/blame/search tools |
+| `GITHUB_TOKEN` | — | GitHub token (header only, never logged) |
+| `RESEARCH_SEARCH_PROVIDER` | `mock` | `brave` \| `tavily` \| `duckduckgo` for real web search |
+| `RESEARCH_SEARCH_API_KEY` | — | Brave/Tavily key (or `BRAVE_API_KEY`/`TAVILY_API_KEY`) |
+| `SUPPORT_DATA_DIR` | — | JSON KB/orders/accounts for the support agent |
 
 ## Development
 
@@ -139,12 +144,16 @@ in CI). Terminate TLS and set `SERVICE_CORS_ORIGINS` at your reverse
 proxy; the in-process rate limiter is per-replica — use a gateway/Redis
 limiter when scaling horizontally.
 
-**Backend honesty:** code-review works on the submitted diff (real);
-support reads operator JSON from `SUPPORT_DATA_DIR` when configured, else
-built-in example data; research search is a mock index. Every response
-carries `meta.backend` (`diff` / `file` / `mock` / `mock-search`) and
-`meta.mock_mode` — wire real backends before treating output as
-authoritative for customers.
+**Backends:** code-review runs on the submitted diff and, with
+`GITHUB_REPO=owner/repo` (+ optional `GITHUB_TOKEN`), fetches real file
+content/blame/search from the GitHub API (verified live); research uses
+Brave/Tavily/DuckDuckGo when `RESEARCH_SEARCH_PROVIDER` selects one
+(SSRF-guarded fetch; DuckDuckGo's unofficial endpoint bot-challenges some
+IPs — prefer Brave/Tavily in production), else the mock index; support
+reads operator JSON from `SUPPORT_DATA_DIR` when configured, else
+built-in example data. Every response carries `meta.backend`
+(`github:owner/repo` / provider name / `file` / `mock`) and
+`meta.mock_mode`.
 
 ## 📊 Benchmark results — what was done, and by how much it improved
 

@@ -37,7 +37,7 @@ def test_agent_endpoint_requires_key():
     )
     r = c.post("/v1/code-review", json={"diff": DIFF}, headers={"X-API-Key": KEY})
     assert r.status_code == 200
-    assert r.json()["meta"]["backend"] == "diff"
+    assert r.json()["meta"]["backend"] == "mock"  # no GITHUB_REPO configured
     assert r.headers.get("x-request-id")
 
 
@@ -82,7 +82,7 @@ def test_support_and_research_endpoints():
     assert r.json()["result"]["action"] == "escalate"
     assert r.json()["meta"]["backend"] == "mock"
     r2 = c.post("/v1/research", headers=h, json={"question": "Enter SEA?"})
-    assert r2.status_code == 200 and r2.json()["meta"]["backend"] == "mock-search"
+    assert r2.status_code == 200 and r2.json()["meta"]["backend"] == "mock"
 
 
 def test_metrics_requires_auth_when_keys_configured():

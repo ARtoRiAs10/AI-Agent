@@ -15,11 +15,13 @@ Production posture (fail-closed):
 Run:  ``uvicorn ai_agents.service:app --host 0.0.0.0 --port 8000``
       (requires the ``service`` extra: ``pip install -e ".[service]"``)
 
-Backend honesty: code-review operates on the submitted diff (real);
+Backend honesty: code-review operates on the submitted diff and uses the
+real GitHub API when ``GITHUB_REPO`` is configured (else the mock repo);
 support uses ``SUPPORT_DATA_DIR`` JSON if configured, else built-in example
-data; research uses the mock search index. Responses carry ``meta.backend``
-so operators/clients can tell mock-backed answers from data-backed ones.
-Replace the mock backends before presenting outputs as authoritative.
+data; research uses Brave/Tavily/DuckDuckGo when
+``RESEARCH_SEARCH_PROVIDER`` selects one (else the mock index). Responses
+carry ``meta.backend`` so operators/clients can tell mock-backed answers
+from data-backed ones.
 """
 
 from __future__ import annotations
@@ -282,9 +284,10 @@ def create_app(
         report = run_guarded(
             "code_review", lambda: get_agent("code_review").review_pr(payload.diff, llm=llm)
         )
+        backend_label = report.get("repo_backend", "diff") if isinstance(report, dict) else "diff"
         return {
             "result": report,
-            "meta": meta(request.headers.get("x-request-id", ""), "diff", llm),
+            "meta": meta(request.headers.get("x-request-id", ""), backend_label, llm),
         }
 
     @app.post("/v1/support/resolve")
@@ -308,12 +311,18 @@ def create_app(
         payload: ResearchRequest, request: Request, x_api_key: str | None = Header(default=None)
     ) -> dict[str, Any]:
         require_auth(request, x_api_key)
-        agent = get_agent("research")
         llm = make_llm()
+        research_agent = get_agent("research")
+        backend = research_agent.search_backend.get_backend(
+            provider=settings.research_search_provider
+        )
         report, sqs = run_guarded(
             "research",
-            lambda: agent.run_research(
-                payload.question, max_replan_cycles=payload.max_replan_cycles, llm=llm
+            lambda: research_agent.run_research(
+                payload.question,
+                max_replan_cycles=payload.max_replan_cycles,
+                llm=llm,
+                backend=backend,
             ),
         )
         return {
@@ -322,7 +331,11 @@ def create_app(
                 {"text": s.text, "status": s.status, "answer": s.answer, "sources": s.sources}
                 for s in sqs
             ],
-            "meta": meta(request.headers.get("x-request-id", ""), "mock-search", llm),
+            "meta": meta(
+                request.headers.get("x-request-id", ""),
+                getattr(backend, "backend_name", "mock"),
+                llm,
+            ),
         }
 
     app.state.settings = settings

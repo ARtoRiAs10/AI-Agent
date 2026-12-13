@@ -19,7 +19,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import mock_web
+import mock_web  # noqa: F401  (fallback reference / back-compat)
+import search_backend
 from llm_client import LLMClient
 
 from ai_agents.observability import configure_logging
@@ -91,7 +92,7 @@ def make_plan(llm: LLMClient, question: str) -> list:
     return [SubQuestion(text=q) for q in result]
 
 
-def answer_subquestion(llm: LLMClient, sq: SubQuestion):
+def answer_subquestion(llm: LLMClient, sq: SubQuestion, backend=None):
     """Use the search_web + fetch tools to research a single sub-question,
     then extract a concrete answer with citations."""
     system = (
@@ -103,14 +104,15 @@ def answer_subquestion(llm: LLMClient, sq: SubQuestion):
         "a good answer, say so explicitly instead of guessing."
     )
 
+    backend = backend or search_backend.get_backend()
+
     def executor(name, tool_input):
         if name == "search_web":
-            results = mock_web.search_web(tool_input.get("query") or sq.text)
+            results = backend.search_web(tool_input.get("query") or sq.text)
             return json.dumps(results)
         if name == "fetch":
             url = tool_input.get("url") or ""
-            content = mock_web.fetch(url)
-            return content
+            return backend.fetch(url)
         return f"unknown tool {name}"
 
     final_text, transcript = llm.run_tool_loop(system, sq.text, TOOLS, executor)
@@ -189,8 +191,12 @@ def compile_report(llm: LLMClient, question: str, sub_questions: list) -> str:
     return llm.complete(system, user, max_tokens=3000)
 
 
-def run_research(question: str, max_replan_cycles: int = 2, llm: LLMClient | None = None):
+def run_research(
+    question: str, max_replan_cycles: int = 2, llm: LLMClient | None = None, backend=None
+):
     llm = llm or LLMClient()
+    backend = backend or search_backend.get_backend()
+    logger.info("[backend] search provider: %s", getattr(backend, "backend_name", "mock"))
     if max_replan_cycles < 0:
         raise ValueError("max_replan_cycles must be >= 0")
     logger.info("[plan] Generating research plan for: %s", question)
@@ -204,7 +210,7 @@ def run_research(question: str, max_replan_cycles: int = 2, llm: LLMClient | Non
             if sq.status == "answered":
                 continue
             logger.info("  researching: %s", sq.text)
-            answer_subquestion(llm, sq)
+            answer_subquestion(llm, sq, backend=backend)
             logger.info("    -> %s", sq.status)
 
         missing = [sq for sq in sub_questions if sq.status == "missing"]

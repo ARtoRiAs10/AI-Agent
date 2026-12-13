@@ -35,3 +35,11 @@ CI runs `pip-audit`.
   responses are generic (details stay in redacted server logs).
 - Rotate service keys like any credential; if a key may have leaked, remove
   it from `SERVICE_API_KEYS` and issue a new one.
+
+## Real backends
+- `GITHUB_TOKEN` / search API keys are sent only as provider headers/body
+  fields to their own APIs, never logged (error paths redact them).
+- Research `fetch` is SSRF-guarded: http(s) only, no embedded credentials,
+  all DNS answers must be public IPs, redirects re-validated, size/time
+  capped. Residual DNS-rebinding TOCTOU remains — run fetch-enabled
+  deployments without routes to internal services for full isolation.

@@ -20,8 +20,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import mock_repo
+from github_repo import GitHubRepoBackend
 from llm_client import LLMClient
 
+from ai_agents.config import Settings
 from ai_agents.observability import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -223,14 +225,33 @@ TOOLS = [
 ]
 
 
-def make_tool_executor(path: str, collected: list):
+def make_repo_backend(settings=None):
+    """Real GitHub backend when GITHUB_REPO is configured, else the mock.
+
+    Both expose get_file_content / get_blame_summary / search_repo."""
+    settings = settings or Settings.from_env()
+    if settings.github_repo:
+        logger.info("code-review backend: github:%s", settings.github_repo)
+        return GitHubRepoBackend(
+            settings.github_repo,
+            token=settings.github_token,
+            api_base=settings.github_api_base,
+            timeout_s=min(settings.timeout_s, 30.0),
+        )
+    logger.info("code-review backend: mock (set GITHUB_REPO for real GitHub context)")
+    return mock_repo
+
+
+def make_tool_executor(path: str, collected: list, repo=None):
+    backend = repo if repo is not None else mock_repo
+
     def executor(name, tool_input):
         if name == "get_file_content":
-            return mock_repo.get_file_content(tool_input.get("path") or path)
+            return backend.get_file_content(tool_input.get("path") or path)
         if name == "get_file_blame_summary":
-            return mock_repo.get_blame_summary(tool_input.get("path") or path)
+            return backend.get_blame_summary(tool_input.get("path") or path)
         if name == "search_repo":
-            return mock_repo.search_repo(tool_input.get("query") or "")
+            return backend.search_repo(tool_input.get("query") or "")
         if name == "submit_review_comments":
             collected.extend(tool_input.get("comments", []))
             return "ok, comments recorded"
@@ -264,9 +285,9 @@ line_hint, severity (blocker/high/medium/low/nit), category
 wrong, respond with []."""
 
 
-def review_file_deep(llm: LLMClient, fd: FileDiff):
+def review_file_deep(llm: LLMClient, fd: FileDiff, repo=None):
     collected = []
-    executor = make_tool_executor(fd.path, collected)
+    executor = make_tool_executor(fd.path, collected, repo=repo)
     user_msg = f"File: {fd.path}\n\nDiff:\n{fd.raw}"
     final_text, transcript = llm.run_tool_loop(DEEP_SYSTEM_PROMPT, user_msg, TOOLS, executor)
     return collected, transcript
@@ -288,10 +309,18 @@ def review_file_quick(llm: LLMClient, fd: FileDiff):
 # ---------------------------------------------------------------------------
 
 
-def review_pr(diff_text: str, llm: LLMClient | None = None):
+def review_pr(diff_text: str, llm: LLMClient | None = None, repo=None):
     llm = llm or LLMClient()
+    if repo is None:
+        repo = make_repo_backend(getattr(llm, "settings", None))
     files = parse_unified_diff(diff_text)
-    report = {"files": [], "dropped_invalid_comments": 0, "llm_usage": None}
+    repo_label = getattr(repo, "repo", None)
+    report = {
+        "files": [],
+        "dropped_invalid_comments": 0,
+        "llm_usage": None,
+        "repo_backend": f"github:{repo_label}" if repo_label else "mock",
+    }
 
     for fd in files:
         deep = needs_deep_investigation(fd)
@@ -301,7 +330,7 @@ def review_pr(diff_text: str, llm: LLMClient | None = None):
         )
 
         if deep:
-            comments, transcript = review_file_deep(llm, fd)
+            comments, transcript = review_file_deep(llm, fd, repo=repo)
             tool_calls = [t["tool"] for t in transcript]
         else:
             comments = review_file_quick(llm, fd)

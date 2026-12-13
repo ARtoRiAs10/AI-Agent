@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-agents"
-version = "1.1.0"
+version = "1.2.0"
 description = "Three runnable LLM-agent examples (code review, support tickets, research) on one shared, hardened OpenRouter client."
 readme = "README.md"
 requires-python = ">=3.11"
