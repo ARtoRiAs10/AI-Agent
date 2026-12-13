@@ -16,7 +16,7 @@ keywords = ["llm", "agents", "openrouter", "tool-use"]
 dependencies = ["requests>=2.32,<3"]
 
 [project.optional-dependencies]
-dashboard = ["streamlit>=1.35", "pandas>=2.0", "plotly>=5.20"]
+dashboard = ["streamlit>=1.35", "pandas>=2.0", "plotly>=7.2.0"]
 service = ["fastapi>=0.115", "uvicorn>=0.30"]
 observability = ["sentry-sdk>=2.0"]
 dev = [
