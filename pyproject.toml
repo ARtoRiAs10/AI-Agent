@@ -13,7 +13,7 @@ authors = [{ name = "AI-Agent contributors" }]
 keywords = ["llm", "agents", "openrouter", "tool-use"]
 # Core CLI agents only need requests. Dashboards are an optional extra so
 # CLI-only installs stay light (see BENCHMARKS.md: -75% core packages).
-dependencies = ["requests>=2.32,<3"]
+dependencies = ["requests>=2.34.2,<3"]
 
 [project.optional-dependencies]
 dashboard = ["streamlit>=1.35", "pandas>=2.0", "plotly>=5.20"]
