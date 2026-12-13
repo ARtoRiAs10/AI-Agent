@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-agents"
+version = "1.0.0"
+description = "Three runnable LLM-agent examples (code review, support tickets, research) on one shared, hardened OpenRouter client."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "AI-Agent contributors" }]
+keywords = ["llm", "agents", "openrouter", "tool-use"]
+# Core CLI agents only need requests. Dashboards are an optional extra so
+# CLI-only installs stay light (see BENCHMARKS.md: -75% core packages).
+dependencies = ["requests>=2.32,<3"]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.35", "pandas>=2.0", "plotly>=5.20"]
+dev = [
+  "pytest>=8",
+  "pytest-cov>=5",
+  "ruff>=0.5",
+  "mypy>=1.10",
+]
+
+[project.scripts]
+ai-agents-version = "ai_agents.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# E/F: pycodestyle+pyflakes, I: import sorting, UP: pyupgrade, B: bugbear,
+# SIM: simplify. BLE (blind except) intentionally not blanket-enabled; the
+# two CLI-boundary handlers are commented where they catch broadly.
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+  "SIM105",  # contextlib.suppress would hide real executor errors in mock loop
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Markdown template rows inside the benchmark generator are intentionally
+# long single table rows; the generated BENCHMARKS.md must not wrap them.
+"benchmarks/benchmark.py" = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/ai_agents"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

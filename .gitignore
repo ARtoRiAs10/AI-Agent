@@ -1,0 +1,30 @@
+# Secrets — never commit (see .env.example; rotate any key ever committed)
+.env
+.env.*
+!.env.example
+SKILL.md
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Tools / IDEs
+.idea/
+.vscode/
+
+# Generated agent outputs (regenerate with the CLIs; dashboards read them)
+review_result.json
+tickets_result.json
+research_result.json
+# NOTE: the three *_result.json / report.md copies tracked before this
+# upgrade remain tracked until a maintainer untracks them (git rm --cached).

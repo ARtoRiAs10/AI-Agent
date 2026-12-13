@@ -1,0 +1,28 @@
+# Security policy
+
+## Reporting
+Open a private security advisory on GitHub, or contact the maintainers
+directly. Please do not file public issues for vulnerabilities.
+
+## Handling secrets
+- API keys live only in environment variables (`OPENROUTER_API_KEY`); see
+  `.env.example`. `.env` files are git-ignored; pre-commit runs
+  `detect-private-key`.
+- If a key is ever committed, **rotate it immediately** — removing it from
+  HEAD does not purge git history (use `git filter-repo`/BFG only with
+  maintainer approval).
+- Logs and error messages are passed through `ai_agents.observability.redact`;
+  `Settings.__repr__` never prints the key. Never log raw provider responses
+  containing credentials.
+
+## Agent safety model
+Retrieved text, tool output, and user input are treated as **untrusted**
+(prompt-injection surface): model output is schema-validated before use,
+terminal decisions are never faked in mock mode, and the support agent
+fails safe to human escalation on any invalid resolution. Tools in the
+examples are mocks — real integrations must add least-privilege scoping,
+auth, and rate limits per your deployment.
+
+## Dependencies
+Pinned ranges in `pyproject.toml`; Dependabot proposes weekly updates and
+CI runs `pip-audit`.
