@@ -37,4 +37,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install pip-audit && pip-audit -r requirements.txt || true
+      # Blocking: fails the build on any known-vulnerable pinned dependency.
+      # Regenerate locks with: pip-compile --extra=service --extra=observability \
+      #   --extra=dashboard --extra=dev -o requirements.lock pyproject.toml
+      - run: pip install pip-audit && pip-audit -r requirements.lock

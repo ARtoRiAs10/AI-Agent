@@ -3,6 +3,20 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/);
 versioning is SemVer for the `ai_agents` package.
 
+## [1.1.0] — Public production service
+### Added
+- FastAPI service (`ai_agents.service`): fail-closed API-key auth, per-IP rate
+  limiting, /healthz + /readyz + authenticated /metrics, request-id logging,
+  size caps, generic errors, optional Sentry; Docker production image
+  (multi-stage, locked deps, healthcheck) — verified end-to-end in Docker.
+- Dependency lockfiles (python 3.12) + blocking `pip-audit` in CI.
+- Operator file-backed support data via `SUPPORT_DATA_DIR`.
+- Default model switched to `meta/muse-ember-1.1:free`, verified live
+  (HTTP 200 + tool-calling) at upgrade time.
+
+### Changed
+- Generated `*_result.json` / `report.md` outputs untracked (git-ignored).
+
 ## [1.0.0] — Production-grade upgrade
 ### Added
 - Canonical shared LLM client (`src/ai_agents`): typed env config (fail-fast),
@@ -34,5 +48,5 @@ versioning is SemVer for the `ai_agents` package.
 ### Known limitations
 - Live success depends on the model slug configured via `OPENROUTER_MODEL`
   (upstream free-tier availability changes); no fallback slug is guessed.
-- Generated `*_result.json` files from before the upgrade remain tracked;
-  untrack with `git rm --cached` when convenient (they are git-ignored now).
+- Generated outputs are untracked.
+- Support/research backends remain mock-backed unless operator data/backends are wired (service responses flag `meta.backend`).

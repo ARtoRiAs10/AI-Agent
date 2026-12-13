@@ -102,7 +102,49 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, strict types,
 tests on Python 3.11–3.13, a `pip-audit` pass, and the offline CLI smoke —
 on every push/PR. Dependabot proposes weekly pip + Actions updates.
 
-Docker (CLI image, non-root, health-checked): `docker build -t ai-agents .`
+Docker (production service image, non-root, health-checked, locked deps):
+`docker build -t ai-agents:prod .`
+
+
+## 🚀 Public production service (HTTP API)
+
+The CLIs/dashboards are for local use. For a public deployment run the
+hardened HTTP service (FastAPI via the `service` extra):
+
+```bash
+pip install -e ".[service,observability]"
+export SERVICE_API_KEYS="$(openssl rand -hex 32)"     # required — fail-closed without it
+export OPENROUTER_API_KEY=sk-or-v1-...                 # omit + AGENT_MOCK=1 for offline
+export OPENROUTER_MODEL=meta/muse-ember-1.1:free       # verified live w/ tool-calling at upgrade time
+uvicorn ai_agents.service:app --host 0.0.0.0 --port 8000
+# or:  docker build -t ai-agents:prod . && docker run -p 8000:8000 --env-file .env ai-agents:prod
+```
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /healthz` | none | Liveness |
+| `GET /readyz` | none | Readiness (configured + agents loadable; never calls the provider) |
+| `GET /metrics` | API key | Prometheus-text counters |
+| `POST /v1/code-review` | `X-API-Key` | `{diff}` → structured review |
+| `POST /v1/support/resolve` | `X-API-Key` | ticket → resolve/escalate (fail-safe) |
+| `POST /v1/research` | `X-API-Key` | `{question}` → cited report |
+
+Production properties: fail-closed auth (no keys configured ⇒ 503, never
+open), constant-time key comparison, per-IP rate limiting
+(`SERVICE_RATE_LIMIT_PER_MINUTE`), request-size caps, generic error
+responses (details logged server-side only, redacted), request-id
+correlation, optional Sentry (`SENTRY_DSN`), lockfile-pinned dependencies
+(`requirements.lock` / `requirements-service.lock`, blocking `pip-audit`
+in CI). Terminate TLS and set `SERVICE_CORS_ORIGINS` at your reverse
+proxy; the in-process rate limiter is per-replica — use a gateway/Redis
+limiter when scaling horizontally.
+
+**Backend honesty:** code-review works on the submitted diff (real);
+support reads operator JSON from `SUPPORT_DATA_DIR` when configured, else
+built-in example data; research search is a mock index. Every response
+carries `meta.backend` (`diff` / `file` / `mock` / `mock-search`) and
+`meta.mock_mode` — wire real backends before treating output as
+authoritative for customers.
 
 ## 📊 Benchmark results — what was done, and by how much it improved
 
@@ -121,7 +163,7 @@ equivalence asserted in-script; LLM resilience uses fake transports.
 | 5 | Mock mode faking terminal decision tool | 1× faked | 0× (fail-safe escalate) | correctness fix |
 | 6 | LLM client duplication | 501 lines ×3 copies | 357 lines total (1 canonical + shims) | **duplication eliminated** |
 | 7 | Core CLI install surface | 4 packages | 1 package (`requests`) | **−75%** |
-| 8 | Tests / coverage of shared client package | 0 tests, 0% | 23 tests, 85% of `ai_agents` | new quality gate |
+| 8 | Tests / coverage of shared client package | 0 tests, 0% | 31 tests, 88% of `ai_agents` (incl. HTTP service) | new quality gate |
 
 > Honest notes: diff-parse gains vary run-to-run (CPython optimises
 > `str +=` at refcount 1; the list+join form removes the quadratic worst

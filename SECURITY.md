@@ -26,3 +26,12 @@ auth, and rate limits per your deployment.
 ## Dependencies
 Pinned ranges in `pyproject.toml`; Dependabot proposes weekly updates and
 CI runs `pip-audit`.
+
+## HTTP service (`ai_agents.service`)
+- Fail-closed: without `SERVICE_API_KEYS` configured, agent endpoints return
+  503. Keys are compared in constant time and never logged; send them only
+  over TLS (`X-API-Key` header).
+- Per-IP rate limiting and request-size caps are on by default; error
+  responses are generic (details stay in redacted server logs).
+- Rotate service keys like any credential; if a key may have leaked, remove
+  it from `SERVICE_API_KEYS` and issue a new one.

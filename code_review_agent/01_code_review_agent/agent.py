@@ -120,7 +120,7 @@ def sanitize_comments(comments) -> tuple[list, int]:
 
     Returns ``(clean, dropped_count)``; invalid entries are dropped (and
     counted in the report) instead of propagating to dashboards/PRs."""
-    clean, dropped = [], 0
+    clean, dropped, seen = [], 0, set()
     for c in comments or []:
         if (
             isinstance(c, dict)
@@ -129,14 +129,18 @@ def sanitize_comments(comments) -> tuple[list, int]:
             and isinstance(c.get("comment"), str)
             and c["comment"].strip()
         ):
-            clean.append(
-                {
-                    "line_hint": str(c.get("line_hint", "")),
-                    "severity": c["severity"],
-                    "category": c["category"],
-                    "comment": c["comment"],
-                }
-            )
+            entry = {
+                "line_hint": str(c.get("line_hint", "")),
+                "severity": c["severity"],
+                "category": c["category"],
+                "comment": c["comment"],
+            }
+            key = tuple(entry.values())
+            if key in seen:  # models sometimes submit the same comment twice
+                dropped += 1
+                continue
+            seen.add(key)
+            clean.append(entry)
         else:
             dropped += 1
     return clean, dropped

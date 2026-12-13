@@ -26,5 +26,5 @@ htmlcov/
 review_result.json
 tickets_result.json
 research_result.json
-# NOTE: the three *_result.json / report.md copies tracked before this
-# upgrade remain tracked until a maintainer untracks them (git rm --cached).
+# NOTE: generated outputs above are untracked (regenerate with the CLIs).
+research_agent/03_research_agent/report.md

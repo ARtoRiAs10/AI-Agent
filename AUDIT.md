@@ -66,3 +66,15 @@
 2. **Module D:** golden evals, output validation, mock-loop correctness, token accounting, limits (`AGENT_MAX_TURNS`).
 3. **Module G:** argparse CLIs (back-compatible positionals), exit codes, `--help`.
 4. **Benchmarks:** before/after numbers in `BENCHMARKS.md` + root `README.md`.
+
+
+## Addendum — public production service tier (v1.1.0)
+Decided tier: **public production service** (not just internal/demo).
+Closed additionally: fail-closed authenticated HTTP service with rate
+limiting/observability/readiness; verified live model default (re-verify
+periodically — free-tier slugs change); 3.12 lockfiles + blocking
+pip-audit; generated outputs untracked; Docker service health-verified.
+Remaining operator responsibilities (cannot be closed in code): provision
+real support/research backends + secrets via the deployment environment,
+terminate TLS at a reverse proxy, use a shared (Redis/gateway) rate limiter
+when horizontal scaling, and rotate any key ever committed to history.

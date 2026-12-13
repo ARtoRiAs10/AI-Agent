@@ -12,9 +12,10 @@ from dataclasses import dataclass
 
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 # NOTE: free-tier model availability changes upstream (the previous default
-# started returning HTTP 404). Override with OPENROUTER_MODEL once you have
-# verified a model; optionally set OPENROUTER_FALLBACK_MODEL as a 404 backup.
-DEFAULT_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+# started returning HTTP 404). The default below was verified live (HTTP 200
+# + tool-calling) against the OpenRouter API at upgrade time; re-verify
+# periodically and override with OPENROUTER_MODEL / OPENROUTER_FALLBACK_MODEL.
+DEFAULT_MODEL = "meta/muse-ember-1.1:free"
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -64,6 +65,13 @@ class Settings:
     backoff_base_s: float = 0.5
     max_turns: int = 8
     force_mock: bool = False
+    # --- public HTTP service (ai_agents.service) ---
+    api_keys: tuple[str, ...] = ()
+    rate_limit_per_minute: int = 60
+    cors_origins: tuple[str, ...] = ()
+    max_diff_chars: int = 1_000_000
+    support_data_dir: str | None = None
+    sentry_dsn: str | None = None
 
     @property
     def mock(self) -> bool:
@@ -90,6 +98,18 @@ class Settings:
             backoff_base_s=_env_float("AGENT_BACKOFF_BASE_S", 0.5, 0.0, 60.0),
             max_turns=_env_int("AGENT_MAX_TURNS", 8, 1, 50),
             force_mock=_env_bool("AGENT_MOCK"),
+            api_keys=tuple(
+                k.strip() for k in os.environ.get("SERVICE_API_KEYS", "").split(",") if k.strip()
+            ),
+            rate_limit_per_minute=_env_int("SERVICE_RATE_LIMIT_PER_MINUTE", 60, 1, 100_000),
+            cors_origins=tuple(
+                o.strip()
+                for o in os.environ.get("SERVICE_CORS_ORIGINS", "").split(",")
+                if o.strip()
+            ),
+            max_diff_chars=_env_int("SERVICE_MAX_DIFF_CHARS", 1_000_000, 1_000, 50_000_000),
+            support_data_dir=(os.environ.get("SUPPORT_DATA_DIR") or "").strip() or None,
+            sentry_dsn=(os.environ.get("SENTRY_DSN") or "").strip() or None,
         )
 
     def __repr__(self) -> str:  # keep the secret out of logs/reprs
@@ -97,5 +117,7 @@ class Settings:
             f"Settings(model={self.model!r}, fallback_model={self.fallback_model!r}, "
             f"base_url={self.base_url!r}, timeout_s={self.timeout_s}, "
             f"max_retries={self.max_retries}, max_turns={self.max_turns}, "
-            f"mock={self.mock}, api_key={'***' if self.api_key else None})"
+            f"mock={self.mock}, api_key={'***' if self.api_key else None}, "
+            f"service_keys={len(self.api_keys)}, rate_limit_per_minute="
+            f"{self.rate_limit_per_minute})"
         )
